@@ -1,18 +1,20 @@
-# Copyright (c) 2026, Sorbonne Université, CNRS, LIP6.
+# Copyright (c) 2026, Adel Noureddine.
 # All rights reserved. This program and the accompanying materials
 # are made available under the terms of the
-# GNU Lesser General Public License v3.0 (LGPL-3.0-only)
-# which accompanies this distribution, and is available at
+# GNU Lesser General Public License v3.0 only (LGPL-3.0-only)
+# which accompanies this distribution, and is available at:
 # https://www.gnu.org/licenses/lgpl-3.0.en.html
+#
+# Author : Adel Noureddine
 
-"""Enable `python -m appcategorizer <app name> ...`.
+"""``python -m appcategorizer``: opens the window, or runs in the terminal when given arguments.
 
-This is the PATH-independent way to run the CLI when the generated
-`appcategorizer` console script is not on the system PATH (common on Windows
-with Microsoft Store Python or the `py` launcher).
+Works even when the installed ``appcategorizer`` command is not on PATH.
 """
 
-from .cli import main_sync
+import sys
+
+from .launcher import main
 
 if __name__ == "__main__":
-    main_sync()
+    sys.exit(main())

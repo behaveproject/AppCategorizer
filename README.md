@@ -1,343 +1,434 @@
-# AppCategorizer
+# AppCategorizer :label:
 
-`appcategorizer` is a Python library and command-line tool that tries to classify an application into a broad software category from its name.
+[![License: LGPL v3](https://img.shields.io/badge/License-LGPLv3-blue)](https://www.gnu.org/licenses/lgpl-3.0)
+[![Python](https://img.shields.io/badge/Made%20with-Python-3776AB)](https://www.python.org)
 
-It supports two classification backends: a local embedding model that gathers metadata from 14 public sources and votes across them, and a remote LLM that classifies the application name directly without any network metadata lookups.
+AppCategorizer is a Python library, along with a command line tool and a GUI desktop application that identify an application's type and category based only on its name. It uses a combination of embeddings and large language models (LLMs) to achieve this.
 
-## Features
+For example: `GIMP` is *Media Creation*, `Slack` is *Communication & Collaboration*, and `Steam` is *Out-of-browser Entertainment*.
+It looks the application up in public app stores and package repositories, then classifies what it finds on your computer with a small bundled model, or asks an LLM provider instead.
 
-- Queries 14 metadata sources in parallel (local ML mode).
-- Uses a local embedding model: `all-MiniLM-L6-v2`.
-- Classifies each source result independently and selects the winner by majority vote.
-- Supports a remote LLM backend via `--mode cloud_llm` with six provider presets.
-- Reads API keys from CLI arguments, environment variables, or a `.env` file.
-- Supports verbose logs with `-v`.
-- Falls back to `Others` when no reliable category is found.
+AppCategorizer runs on Windows, Linux and macOS, with Python 3.11 or later.
 
-## Categories
+The architecture, and how to add a new source, are described in [doc.md](doc.md).
 
-The current classifier can return:
+## :rocket: Features
 
-- `Internet Browsers`
-- `Productivity Tools`
-- `Communication & Collaboration`
-- `Out-of-browser Entertainment`
-- `Utilities & Maintenance`
-- `Media Creation`
-- `Development & Programming`
-- `Others`
+- Categorize one or multiple applications, or a whole list from a `.txt` or `.csv` file
+- Look the application up in 12 public sources at the same time: app stores, Linux package repositories, Wikidata, game stores and GitHub
+- Classify on your computer with a bundled model, with no GPU, PyTorch or web browser needed
+- Or ask an LLM provider: OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, Ollama, or any OpenAI-compatible server
+- Classify based on the default categories, or your own
+- Show what each source found, and how it voted
+- Remember the results for 30 days, so asking again is instant
+- Save the results to CSV or JSON files
+- One install gives the library, the command line tool, the desktop application and the model
 
-## Installation
+## Screenshots
 
-Create and activate a virtual environment if needed, then pick the install that matches how you intend to use the tool.
+#### Desktop application:
 
-### Lean cloud install (default)
+<table>
+  <tr>
+    <td><a href="screenshots/gui-main.png"><img src="screenshots/gui-main.png" alt="Five applications categorized: GIMP, Firefox, Slack, VS Code, and AccuWeather as Others" width="360"></a></td>
+    <td><a href="screenshots/gui-details.png"><img src="screenshots/gui-details.png" alt="What each source found for LibreOffice, and how it voted" width="480"></a></td>
+  </tr>
+</table>
 
-A bare install is lightweight and only pulls in what **cloud LLM mode** needs (`httpx`, `rich`, `platformdirs`, `python-dotenv`) — no embedding model and no headless-browser scraping stack:
+#### Command line, several applications:
 
-```bash
-pip install -e .
-```
+<img src="screenshots/cli-categories.svg" alt="appcategorizer GIMP Firefox Slack &quot;VS Code&quot; Steam AccuWeather" width="520">
 
-This is all you need to run `--mode cloud_llm`. If you later try to run local ML mode without the backend installed, you get a clear message telling you to install the `[localml]` extra.
+#### Command line, with `--explain`:
 
-### Local ML backend
+<img src="screenshots/cli-explain.svg" alt="appcategorizer Kdenlive --explain" width="800">
 
-To use the default **local ML mode** (embedding model + 14 metadata sources), add the `[localml]` extra:
+## :satellite: Sources
 
-```bash
-pip install -e ".[localml]"
-```
+| Source | What is read | Vote |
+|---|---|---|
+| Flathub | Categories and summary | Its own |
+| Snapcraft | Categories and summary | Its own |
+| Apple App Store | Genres and description | Its own |
+| Microsoft Store | Categories and description | Its own |
+| Debian | Section and description | One vote shared by the three Linux repositories |
+| Fedora | Summary and description | One vote shared by the three Linux repositories |
+| Arch Linux, and the AUR | Keywords and description | One vote shared by the three Linux repositories |
+| Wikidata | "Instance of", genre and use, and description | Its own |
+| Steam | Genres and description | One vote shared by the three game stores, at 0.7 weight |
+| GOG | Genres | One vote shared by the three game stores, at 0.7 weight |
+| itch.io | Genre, tags and description | One vote shared by the three game stores, at 0.7 weight |
+| GitHub | Topics and description | Its own, and only asked when no other source found the application |
 
-> **Recommended Python:** 3.10–3.12. The local ML backend depends on `torch`/`sentence-transformers`, whose prebuilt wheels can lag the newest Python releases — if installing the `[localml]` extra fails to find a wheel, use one of these versions.
+A source keeps a result only when the name is found as is: `Audacity` does not take `Audacious`, and `Zoom` does not take a "jQuery zoom plugin".
+Names in any script are compared letter by letter, so `微信` finds WeChat's entries and `QQ音乐` does not take `QQ`.
+Game stores need a closer match, and so do the Debian and AUR package searches, where `signal-estimator` is another program than `signal`.
+GitHub needs the exact repository name and at least 100 stars (the repository with the most stars wins), and searches a name of several words again as one word, i.e., `Lazy Docker` finds `lazydocker`.
 
-Some sources rely on Playwright because their pages require JavaScript rendering. Install Chromium for those sources (only needed for local ML mode):
+Wikidata also knows common short names, i.e., `VS Code` finds Visual Studio Code and `MS Word` finds Microsoft Word, and it skips what is not software, such as *opera* the art form.
 
-```bash
-python -m playwright install chromium
-```
+The Linux repositories share one vote because they often carry the same description, and the game stores share one so that a game that happens to have the name of an application counts once.
 
-The default embedding model is stored in the user cache directory after the first download. You can override the cache location from Python with `Categorizer(model_cache_dir=...)`.
+A source that cannot answer (no connection, a timeout, a refusal) is not the same as a source that has nothing: the result then lists it in `failed_sources`, and is remembered for a day only. When no source can be reached at all, the result has an `error` instead of a category.
 
-### Full desktop app
+GitHub allows 10 searches a minute without an account, and AppCategorizer keeps to that pace. Set `GITHUB_TOKEN` to raise it to 30.
+The Microsoft Store is asked once a second, as it refuses quicker searches for a while. The other sources are asked at full speed until one answers "too many requests": that source is then retried once and asked at its own, slower pace until it has been quiet for a minute (Apple: 20 searches a minute; Microsoft Store: one every 3 seconds).
 
-The GUI supports both backends. For the complete experience — GUI plus the local ML backend — combine the extras:
-
-```bash
-pip install -e ".[gui,localml]"
-```
-
-### Windows / running without PATH setup
-
-`pip install -e .` creates `appcategorizer` (and `playwright`) as console scripts in Python's `Scripts\` directory. The bare commands `appcategorizer ...` and `playwright ...` only work if that directory is on your `PATH`, which is often not the case on Windows (Microsoft Store Python, the `py` launcher, or `--user` installs). The `python -m` forms below are equivalent and always work, on any OS:
-
-```bash
-python -m playwright install chromium   # instead of: playwright install chromium
-python -m appcategorizer Chrome         # instead of: appcategorizer Chrome
-```
-
-## Usage
-
-### Local ML mode (default)
-
-Classify using the local embedding model and 14 metadata sources:
+## :package: Installation
 
 ```bash
-appcategorizer Chrome
+pip install appcategorizer
 ```
 
-Enable verbose logs:
+This installs the library, the `appcategorizer` command, the `appcategorizer-gui` desktop application, and the model (about 23 MB, inside the package: nothing is downloaded later).
+
+The desktop application uses Tkinter, which comes with Python. Some Linux distributions ship it as a separate package (`python3-tk`), and so does Homebrew Python on macOS (`python-tk`).
+
+### From the repository
 
 ```bash
-appcategorizer Chrome -v
+git clone https://github.com/behaveproject/AppCategorizer
+cd AppCategorizer
+python -m pip install -e .
+python app.py
 ```
 
-Use a different local sentence-transformer model:
+`python app.py` with no arguments opens the GUI desktop application, and with arguments runs the command line version, i.e., `python app.py GIMP`.
+With [uv](https://docs.astral.sh/uv/), `uv run app.py` installs what it needs on its own.
+
+## :bulb: Usage
+
+### GUI version
+
+To run the desktop application, run `appcategorizer-gui` (or `python -m appcategorizer`, or `python app.py`, with no arguments).
+
+Type an application name, or several separated by commas, or open a `.txt` or `.csv` list, choose how to classify, and press *Categorize*.
+Each result is added to the list, and *Save CSV…* writes to a file. *Details*, or a double-click on a result, shows what each source found and how it voted.
+
+For the LLM modes, the provider, the model and the API key can be set in the popup window that open when clicking *Change…*. The API key is used for the session only and is never saved: to keep one, put it in a `.env` file (see [LLM providers](#llm-providers)).
+
+### Command line version
+
+To categorize an application, give its name:
 
 ```bash
-appcategorizer Chrome --local-model sentence-transformers/all-MiniLM-L12-v2
+appcategorizer GIMP
 ```
 
-### Cloud LLM mode
+It prints the category, `Media Creation`. With several applications, it prints a table of their categories and confidences, or one `name<TAB>category` line per application when the output goes to a pipe or a file.
 
-Classify by sending the application name directly to a remote LLM. No metadata sources are queried.
+If `appcategorizer` is not on your `PATH` (which is common on Windows), run `python -m appcategorizer` instead.
+
+The following options are available:
+
+| Option | What it does |
+|---|---|
+| `-h` | Show the help message |
+| `--version` | Show the version number |
+| `-f file` | Read the application names from a file: one per line, or a CSV file (`-` reads the standard input) |
+| `--format text\|json\|csv` | Print the results as text (default), JSON with everything found, or CSV |
+| `-o file` | Write the results to a file instead of the terminal |
+| `--explain` | Show what each source found, and how it voted |
+| `--mode local\|llm\|llm+metadata` | How to classify (default: `local`, see [Modes](#modes)) |
+| `--categories file` | Use your own categories, from a JSON file |
+| `--sources list` | Use only these sources, separated by commas, i.e., `flathub,debian,wikidata` |
+| `--concurrency n` | How many applications are looked up at the same time (default: 4) |
+| `--no-cache` | Neither use nor keep remembered results |
+| `--clear-cache` | Forget every remembered result first |
+| `--provider name` | The LLM provider, for the LLM modes |
+| `--model name` | The LLM model (default: the provider's own, see [LLM providers](#llm-providers)) |
+| `--api-key key` | The API key (better set in the environment or a `.env` file) |
+| `--base-url url` | The server's address, needed with `custom` and optional with `ollama` |
+| `--list-sources` | List the sources and stop |
+| `--list-providers` | List the LLM providers and stop |
+| `-v` | Show the debug logs |
+
+#### Examples
 
 ```bash
-appcategorizer Chrome --mode cloud_llm --llm-provider openai --llm-model gpt-4o --api-key sk-...
+# One application, classified on your computer
+appcategorizer GIMP
+
+# Several applications
+appcategorizer GIMP Slack "VS Code"
+
+# A whole list, saved as CSV
+appcategorizer -f apps.txt --format csv -o categories.csv
+
+# What each source found, and how it voted
+appcategorizer GIMP --explain
+
+# Ask OpenAI, with the key in OPENAI_API_KEY
+appcategorizer Slack --mode llm --provider openai
 ```
 
-The `--api-key` argument is optional when the corresponding environment variable is set (see [API keys](#api-keys)).
+#### Exporting to CSV
 
-#### Supported providers
+`--format csv` writes one row per application, after a header:
 
-| Provider | `--llm-provider` | Default model | Environment variable |
-|---|---|---|---|
-| OpenAI | `openai` | `gpt-4o-mini` | `OPENAI_API_KEY` |
-| Anthropic | `anthropic` | `claude-haiku-4-5-20251001` | `ANTHROPIC_API_KEY` |
-| Mistral AI | `mistral` | `mistral-small-latest` | `MISTRAL_API_KEY` |
-| Google Gemini | `gemini` | `gemini-2.0-flash` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
-| Ollama (local) | `ollama` | `llama3.2` | *(no key required)* |
-| Custom OpenAI-compatible | `custom` | *(required)* | `LLM_API_KEY` |
-
-Override the default model for any provider:
-
-```bash
-appcategorizer Chrome --mode cloud_llm --llm-provider anthropic --llm-model claude-opus-4-6
+```
+name,category,confidence,mode,cached,error
+GIMP,Media Creation,0.88,local,False,
+Slack,Communication & Collaboration,0.67,local,False,
 ```
 
-Use a custom or self-hosted OpenAI-compatible endpoint:
+`cached` is `True` for a result remembered from an earlier run. `error` says why an application could not be categorized, i.e., an LLM provider that refused the API key, or no source reachable. Its category is then `Others`.
 
-```bash
-appcategorizer Chrome --mode cloud_llm --llm-provider custom \
-  --llm-model my-model --llm-base-url http://my-server/v1 --api-key my-key
+With `-o`, the file is written in UTF-8 with a byte order mark, so Excel shows every name correctly, and a cell that starts with `=`, `+`, `-` or `@` gets a leading `'`, so Excel never runs it as a formula. The CSV printed on the terminal or to a pipe is left as it is.
+
+The desktop application's *Save CSV…* writes the same columns.
+
+#### Reading names from a file
+
+`-f` reads text files with one name per line (lines starting with `#` are skipped), and CSV files with a column named `name`, `app`, `application`, `software`, `program`, `product`, `title` or `DisplayName` (otherwise the first column).
+Files saved by Excel, Notepad or PowerShell all work: UTF-8, UTF-16 and Windows-1252, separated by `,`, `;` (Excel in many European languages) or tabs.
+
+Installer file names work too: `vlc-3.0.20-win64.exe` is looked up as `vlc`, and `Firefox Setup 120.0.exe` as `Firefox`.
+
+Ctrl+C stops a long run and still prints the results already found.
+
+### Python library
+
+After `pip install appcategorizer`, the same features are available from Python.
+
+#### One application
+
+```python
+from appcategorizer import categorize
+
+result = categorize("GIMP")
+print(result.category)    # Media Creation
+print(result.confidence)  # 0.877
 ```
 
-Use a local Ollama instance on a non-default port:
+`categorize` is a shortcut: it creates a `Categorizer`, looks the name up, and closes it again.
 
-```bash
-appcategorizer Chrome --mode cloud_llm --llm-provider ollama \
-  --llm-base-url http://localhost:11435/v1
+#### Many applications
+
+```python
+from appcategorizer import Categorizer
+
+with Categorizer() as categorizer:
+    for result in categorizer.categorize_many(["GIMP", "Slack", "Steam", "AccuWeather"]):
+        print(result.name, "->", result.category)
+
+# GIMP -> Media Creation
+# Slack -> Communication & Collaboration
+# Steam -> Out-of-browser Entertainment
+# AccuWeather -> Others
 ```
 
-Example output (both modes):
+Keep one `Categorizer` for all your lookups: it reuses its connections, the loaded model and the cache. Close it when done, with `with` as above or with `categorizer.close()`.
 
-```text
-Internet Browsers
+`categorize_many` looks up 4 applications at a time (`concurrency=8` for more), and returns one result per name, in the same order. Names that differ only in case, such as `GIMP` and `gimp`, are looked up once. A failure never stops the batch: that application's result has `error` set instead.
+
+#### What a result holds
+
+| Attribute | What it is |
+|---|---|
+| `name` | The name as you gave it |
+| `category` | The category, or `Others` |
+| `confidence` | From 0 to 1, see [Reading the results](#straight_ruler-reading-the-results) |
+| `evidence` | What each source found: `source`, `matched_name`, `match`, `tags`, `texts` and `url` |
+| `votes` | How each source (or group of sources) voted: `source`, `category`, `weight` and `method` |
+| `scores` | The share of the votes each category got |
+| `cached` | `True` if the result was remembered from an earlier run |
+| `error` | Why the application could not be categorized, or `None` |
+| `failed_sources` | The sources that did not answer: the result may be incomplete |
+
+```python
+result = categorize("Firefox")
+for item in result.evidence:
+    print(item.source, item.matched_name, item.tags)
+# flathub Firefox ('network', 'WebBrowser')
+# snapcraft firefox ('productivity',)
+# apple Firefox Fast & Private Browser ('Utilities', 'Productivity')
+# ...
+
+data = result.to_dict()  # everything, ready for json.dumps
 ```
 
-### API keys
+#### Choosing how to classify
 
-API keys are resolved in this order for each call:
+`Categorizer` takes the same choices as the command line:
 
-1. `--api-key` CLI argument.
-2. Provider-specific environment variable (see table above).
-3. A `.env` file in the current working directory (loaded automatically when `python-dotenv` is installed).
+```python
+# Ask an LLM, sending only the name (the key comes from OPENAI_API_KEY)
+Categorizer(mode="llm", provider="openai")
 
-Copy `.env.example` to `.env` and fill in the keys for the providers you use:
+# Ask a model running on your computer, with what the sources found
+Categorizer(mode="llm+metadata", provider="ollama", model="llama3.2")
 
-```bash
-cp .env.example .env
+# Your own categories, each with a few words of description
+Categorizer(categories={"Games": "video games and game launchers", "Office": "documents, spreadsheets, notes"})
+
+# Only some sources, and nothing remembered
+Categorizer(sources=["flathub", "debian", "wikidata"], cache=False)
 ```
 
-## Python API
+| Option | What it does |
+|---|---|
+| `mode` | `"local"` (default), `"llm"` or `"llm+metadata"`, see [Modes](#modes) |
+| `provider`, `model`, `api_key`, `base_url` | The LLM to ask, see [LLM providers](#llm-providers) |
+| `categories` | Your own categories: a `{name: description}` dict, or a list of names |
+| `sources` | The sources to ask (default: all of them, see `appcategorizer.SOURCES`) |
+| `cache`, `cache_path`, `cache_days` | Remember results (default: yes, for 30 days, in your user cache folder) |
+| `timeout` | Seconds to wait for each request (default: 10) |
+| `on_progress` | A function called with `(name, message)` as each lookup goes along |
 
-Use `Categorizer` from your own async Python code:
+#### Async code
 
 ```python
 import asyncio
 from appcategorizer import Categorizer
 
 async def main():
-    engine = Categorizer()
-    result = await engine.resolve_and_classify("firefox")
-    print(result)
+    async with Categorizer() as categorizer:
+        result = await categorizer.acategorize("GIMP")
+        results = await categorizer.acategorize_many(["Slack", "Steam"], concurrency=8)
 
 asyncio.run(main())
 ```
 
-`resolve_and_classify()` returns the final category as a plain string. The CLI handles argument parsing, Rich spinners, and logging configuration separately from the library API.
+The blocking methods (`categorize`, `categorize_many`) also work inside Jupyter and other code that already runs an event loop.
 
-### Full signature
-
-```python
-await engine.resolve_and_classify(
-    app_name: str,
-    analysis_mode: str = "local_ml",
-    local_model_name: str = "all-MiniLM-L6-v2",
-    llm_provider: str | None = None,
-    llm_model: str | None = None,
-    llm_api_key: str | None = None,
-    llm_base_url: str | None = None,
-)
-```
-
-Options:
-
-- `app_name`: application name to resolve and classify.
-- `analysis_mode`: classification backend. `"local_ml"` uses the local embedding classifier (default). `"cloud_llm"` sends the cleaned name to a remote LLM.
-- `local_model_name`: sentence-transformer model name used when `analysis_mode="local_ml"`. Defaults to `"all-MiniLM-L6-v2"`.
-- `llm_provider`: LLM provider identifier. Required when `analysis_mode="cloud_llm"`. One of `openai`, `anthropic`, `mistral`, `gemini`, `ollama`, `custom`.
-- `llm_model`: model name to use. Falls back to the provider default when omitted.
-- `llm_api_key`: explicit API key. Falls back to the environment variable or `.env` file.
-- `llm_base_url`: base URL override for the API endpoint. Required for `custom`; optional for `ollama`.
-
-### Examples
-
-Local ML with the default model:
+#### Following progress
 
 ```python
-result = await engine.resolve_and_classify("firefox")
+def show(result):
+    print(f"{result.name}: {result.category}")
+
+with Categorizer(on_progress=lambda name, message: print(name, message)) as categorizer:
+    categorizer.categorize_many(names, on_result=show)  # show() is called as each one finishes
 ```
 
-Local ML with an alternative sentence-transformer model:
+The callbacks run on the categorizer's own thread: use the async methods if you need to start another lookup from inside one.
+
+The library writes nothing on the terminal: it logs through Python's `logging` module, under the `appcategorizer` logger. It reads API keys from the environment or from `api_key=`, and never from a `.env` file, which only the command line tool and the desktop application read.
+
+## :gear: Configuration
+
+### Modes
+
+| Mode | What is sent, and where | Needs |
+|---|---|---|
+| `local` (default) | The application name goes to the public sources. Classifying is done on your computer. | Nothing |
+| `llm` | Only the application name goes to the LLM provider. The fastest, but the model has to know the application. | An API key, or Ollama |
+| `llm+metadata` | The application name, and what the sources found, go to the LLM provider. The best for little-known applications. | An API key, or Ollama |
+
+### LLM providers
+
+Each provider uses its newest small, low-cost model by default. `--model` (or `model=`) picks another one.
+
+| `--provider` | Default model | API key from |
+|---|---|---|
+| `openai` (ChatGPT) | `gpt-5.4-mini` | `OPENAI_API_KEY` |
+| `anthropic` (Claude) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
+| `gemini` | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| `mistral` | `mistral-small-latest` (also `ministral-8b-latest`, `ministral-3b-latest`) | `MISTRAL_API_KEY` |
+| `deepseek` | `deepseek-flash`, with its thinking turned off | `DEEPSEEK_API_KEY` |
+| `ollama` | `llama3.2`, running on your computer at `http://localhost:11434/v1` | None |
+| `custom` | None, `--model` is needed | `LLM_API_KEY`, with `--base-url` pointing at any OpenAI-compatible server |
+
+The command line tool and the desktop application read the keys from the environment, or from a `.env` file: copy [.env.example](.env.example) to `.env` and fill in the keys of the providers you use.
+They look for `.env` in the current folder (and its parents), then in your user configuration folder: `%LOCALAPPDATA%\appcategorizer\` on Windows, `~/Library/Application Support/appcategorizer/` on macOS and `~/.config/appcategorizer/` on Linux. The second place also works for the desktop application started from a menu or shortcut. A key already set in the environment always wins.
+
+The API key is only ever sent to the provider's own server: requests to LLM providers never follow redirects.
+
+### Categories
+
+The default categories are `Internet Browsers`, `Productivity Tools`, `Communication & Collaboration`, `Out-of-browser Entertainment`, `Utilities & Maintenance`, `Media Creation` and `Development & Programming`, and `Others` when none fits or nothing is found.
+In local mode, `Others` covers everyday services such as weather, banking, shopping, food delivery, transport, travel, fitness or learning apps: a source whose description is closer to those than to any category votes `Others`, unless the store's own labels name a category.
+
+With your own categories, the model always picks one of them when something is found, and `Others` only means that nothing was found.
+
+To use your own, give each one a few words of description, as that is what the model compares the applications with:
 
 ```python
-result = await engine.resolve_and_classify(
-    "firefox",
-    local_model_name="sentence-transformers/all-MiniLM-L12-v2",
-)
+Categorizer(categories={"Games": "video games and game launchers", "Office": "documents, spreadsheets, notes"})
 ```
 
-Cloud LLM with OpenAI (key from environment):
+On the command line, write the same to a JSON file and pass it with `--categories my-categories.json`.
 
-```python
-result = await engine.resolve_and_classify(
-    "firefox",
-    analysis_mode="cloud_llm",
-    llm_provider="openai",
-    llm_model="gpt-4o",
-)
-```
+### Cache
 
-Cloud LLM with Anthropic (key passed explicitly):
+Results are remembered for 30 days in your user cache folder, so asking again is instant.
+A result for which some sources did not answer is remembered for a day only, and a lookup where no source could be reached is not remembered at all.
+`--no-cache` (or `Categorizer(cache=False)`, or unticking *Remember results* in the desktop application) turns that off, and `--clear-cache` (or `categorizer.clear_cache()`, or *Clear cache*) forgets every result.
+A damaged cache file is ignored (with a warning), and clearing the cache deletes it.
 
-```python
-result = await engine.resolve_and_classify(
-    "firefox",
-    analysis_mode="cloud_llm",
-    llm_provider="anthropic",
-    llm_model="claude-opus-4-6",
-    llm_api_key="sk-ant-...",
-)
-```
+## :straight_ruler: Reading the results
 
-Cloud LLM with a local Ollama instance:
+In local mode, a lookup goes as follows:
 
-```python
-result = await engine.resolve_and_classify(
-    "firefox",
-    analysis_mode="cloud_llm",
-    llm_provider="ollama",
-    llm_model="llama3.2",
-)
-```
+1. The name is cleaned (`gimp-2.10.exe` becomes `gimp`: file extensions, version numbers and installer words such as `setup` or `x64` are dropped) and sent to every source at the same time.
+2. Labels the stores give by hand (Flathub `WebBrowser`, Steam `Indie`, Debian section `graphics`, Wikidata `web browser`, etc.) point to a category through a lookup table. Descriptions, and the other labels, are compared with the description of each category by the bundled [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) model.
+3. Each source's scores become shares that add up to 1, and its vote counts as much as its name matched. A source whose labels name no category, and whose description is about everyday services rather than any category, votes `Others`. The category with the highest total wins.
 
-## Tkinter GUI
+**`confidence` runs from 0 to 1**: it is the share of the votes that went to the winning category, lowered when fewer than two sources found the application. A confidence of `0` with the category `Others` means nothing was found at all.
 
-Install the GUI dependency. Add `localml` too if you want on-device ML mode in
-the GUI (cloud LLM mode works with `[gui]` alone):
+In the `llm` and `llm+metadata` modes, the confidence is `1` when the LLM gave a category, and `0` when it gave `Others`.
+
+On the lists we labelled by hand while developing it (in [tools/eval](tools/eval)), local mode put 63 of 63 well-known applications, and 61 of 62 little-known open source tools and independent games, in the expected category, and recognised 25 of 33 everyday services (weather, banking, shopping, travel, fitness, learning) as `Others`.
+The lists were also used to tune the settings, so expect a lower accuracy on other applications. The usual cause of errors is an application sharing its name with another product. `python tools/evaluate.py` runs the lists again (see [doc.md](doc.md)).
+
+## :floppy_disk: Development
 
 ```bash
-pip install -e ".[gui]"           # GUI, cloud LLM only
-pip install -e ".[gui,localml]"   # GUI + on-device ML backend
+python -m pip install -e ".[dev]"
+python -m pytest
 ```
 
-Run the sample desktop app:
+The tests need no network.
+
+The bundled model is an 8-bit copy of all-MiniLM-L6-v2. To build it again from Hugging Face:
 
 ```bash
-python -m appcategorizer.gui
+python tools/build_model.py
 ```
 
-The GUI supports both backends. Use the Preferences panel to switch between
-on-device ML and cloud LLM, and to set the provider, model, API key, and base URL
-when using cloud mode.
+To build the package and check it:
 
-## How It Works
-
-### Local ML mode
-
-1. The input name is normalized by the resolver.
-2. Metadata sources are queried concurrently.
-3. Each source returns short text tokens such as descriptions, categories, genres, or tags.
-4. The classifier embeds each source result and compares it to the category descriptions.
-5. The final category is selected by majority vote, ignoring `Others` when stronger votes exist.
-
-### Cloud LLM mode
-
-1. The input name is sanitized (lowercased, extension stripped, separators normalized).
-2. The cleaned name is sent to the configured LLM with a strict system prompt listing all valid categories.
-3. The LLM response is returned as-is if it matches a known category, or falls back to `Others`.
-
-No metadata sources are queried in this mode.
-
-## Sources
-
-The resolver is used in **local ML mode only**. It currently queries:
-
-- Apple
-- Arch Linux
-- Debian
-- Fedora
-- Flathub
-- GitHub
-- GOG
-- itch.io
-- Microsoft Store
-- MyAbandonware
-- Snapcraft
-- Steam
-- Ubuntu
-- Wikidata
-
-GitHub can use a `GITHUB_TOKEN` environment variable when available to increase API rate limits.
-
-All source metadata is fetched from public third-party services and should be treated as untrusted text. The library uses that text only as classifier input.
-
-## Known Limitations
-
-- Public sources may change their HTML or API responses.
-- Debian, Microsoft Store, and MyAbandonware are heavier because they rely on Playwright.
-- Cloud LLM mode relies on the LLM's training knowledge of the application; unknown or very niche apps may be misclassified.
-- Cloud LLM mode incurs API costs and latency proportional to the number of calls.
-
-## Project Layout
-
-```text
-src/appcategorizer/__init__.py                     Public Python API
-src/appcategorizer/core.py                         Library orchestration class
-src/appcategorizer/cli.py                          Installable CLI entry point
-src/appcategorizer/gui.py                          Tkinter desktop GUI (python -m appcategorizer.gui)
-src/appcategorizer/engine/resolver.py              Source orchestration (local ML mode)
-src/appcategorizer/engine/embedding_classifier.py  Embedding-based category classifier
-src/appcategorizer/engine/llm_classifier.py        Remote LLM category classifier
-src/appcategorizer/engine/logger.py                Shared logger configuration
-src/appcategorizer/engine/sources/                 Metadata source implementations
-.env.example                                       API key template for LLM providers
+```bash
+python -m build
+python -m twine check dist/*
 ```
 
-## License
+Releases are published to PyPI by the [release workflow](.github/workflows/release.yml) when a GitHub release is created.
+
+## :sparkles: What changed in version 2
+
+Version 2 is a complete rewrite. It looks applications up with plain web requests instead of a headless web browser, and runs the model with its own code instead of PyTorch, so one `pip install` installs everything and nothing more has to be installed or downloaded later.
+
+- **New**: the `llm+metadata` mode, which sends what the sources found to the LLM along with the name.
+- **New**: DeepSeek as an LLM provider, and the newest small model of each provider by default.
+- **New**: the confidence of each result, and what each source found and how it voted (`--explain`, *Details* in the desktop application, `evidence` and `votes` in Python).
+- **New**: several applications at once, from the command line or a file (`-f`), written as text, JSON or CSV (`--format`).
+- **New**: your own categories (`--categories`).
+- **New**: results remembered for 30 days.
+- **Removed**: the Ubuntu source, whose pages took about 20 seconds each, and the MyAbandonware source, which needed the headless browser.
+- **Removed**: Playwright and Chromium, PyTorch and sentence-transformers, and the `[localml]` and `[gui]` extras.
+- **Removed**: `--local-model`. The model is now part of the package.
+
+Other main differences:
+
+- `--mode cloud_llm` is now `--mode llm`, and `--llm-provider`, `--llm-model` and `--llm-base-url` are now `--provider`, `--model` and `--base-url`.
+- `Categorizer.categorize()` returns a `Result` with the category, the confidence, what was found and the votes, instead of `resolve_and_classify()` returning the name of the category.
+- Version 1 took a majority vote of each source's classification. Store labels now vote through a lookup table, each vote counts as much as the name matched, and the Linux repositories share one vote, as do the game stores.
+- The desktop application was redesigned, and no longer needs ttkbootstrap.
+
+## :newspaper: License
 
 AppCategorizer is licensed under the GNU LGPL 3 license only (LGPL-3.0-only).
 
-Copyright © 2026, Sorbonne Université, CNRS, LIP6.
-All rights reserved. This program and the accompanying materials are made available under the terms of the [GNU Lesser General Public License v3.0 (LGPL-3.0-only)](https://www.gnu.org/licenses/lgpl-3.0.en.html) which accompanies this distribution.
+Copyright (c) 2026, Adel Noureddine.
+All rights reserved. This program and the accompanying materials are made available under the terms of the GNU Lesser General Public License v3.0 only (LGPL-3.0-only) which accompanies this distribution, and is available at: https://www.gnu.org/licenses/lgpl-3.0.en.html
+
+Third-party work and dependencies:
+- all-MiniLM-L6-v2, by the sentence-transformers project, Apache License 2.0 (an 8-bit copy is bundled, with its license, in `src/appcategorizer/data/minilm/`).
+- httpx and python-dotenv are licensed BSD-3-Clause.
+- numpy is licensed BSD-3-Clause, with a few bundled parts under other permissive licenses.
+- tokenizers and safetensors are licensed Apache 2.0.
+- Beautiful Soup, platformdirs and Rich are licensed MIT.
+
+Author : Prof. Adel Noureddine

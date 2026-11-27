@@ -1,0 +1,85 @@
+name: Release to PyPI
+
+# Runs when a GitHub release is published. One-time setup on PyPI: add a
+# "trusted publisher" for this repository, workflow "release.yml" and
+# environment "pypi" (https://docs.pypi.org/trusted-publishers/).
+
+on:
+  release:
+    types: [published]
+
+# Each job asks for what it needs; nothing else gets a token permission
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pytest -q
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      # The release tag must be "v" + __version__, read from the file without importing the package
+      - name: Release tag matches the package version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'EOF'
+          import ast
+          import os
+          import sys
+          from pathlib import Path
+
+          path = Path("src/appcategorizer/_version.py")
+          version = None
+          for node in ast.parse(path.read_text(encoding="utf-8")).body:
+              if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__version__" for t in node.targets):
+                  version = ast.literal_eval(node.value)
+          if not isinstance(version, str):
+              sys.exit(f"no string __version__ found in {path}")
+          tag = os.environ["RELEASE_TAG"]
+          if tag != f"v{version}":
+              sys.exit(f"release tag {tag!r} does not match 'v{version}' from {path}")
+          print(f"release tag {tag} matches __version__ {version}")
+          EOF
+      # PyPI shows the README: point its relative links at this release's files on GitHub
+      - run: python tools/pypi_readme.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

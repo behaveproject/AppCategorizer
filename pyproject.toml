@@ -1,48 +1,77 @@
 [build-system]
-requires = ["setuptools>=77", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "appcategorizer"
-version = "0.1.0"
-description = "Classify applications into broad software categories from public metadata sources."
+dynamic = ["version"]
+description = "AppCategorizer is capable of identifying an application's type and category based only on its name. It uses a combination of embeddings and large language models (LLMs) to achieve this."
 readme = "README.md"
-# Upper bound tracks torch/sentence-transformers wheel availability; the newest
-# Python releases often lack prebuilt wheels for the local ML backend.
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "LGPL-3.0-only"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "src/appcategorizer/data/minilm/LICENSE"]
 authors = [
-    { name = "appcategorizer contributors" },
+    { name = "Adel Noureddine" },
 ]
-# A bare install is lean and cloud-capable: only what cloud_llm mode needs.
-# The local embedding/scraping backend is opt-in via the [localml] extra.
+keywords = ["applications", "categorization", "classification", "app store", "embeddings", "llm"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Utilities",
+    "Typing :: Typed",
+]
+# One install gives everything: library, terminal tool, GUI, local model and
+# LLM support. Keep this list in sync with the inline metadata in app.py
+# (tests/test_packaging.py checks it).
 dependencies = [
-    "httpx>=0.27.0",
-    "platformdirs>=4.0.0",
-    "python-dotenv",
-    "rich",
+    "beautifulsoup4>=4.12",
+    "httpx>=0.27",
+    "numpy>=1.26",
+    "platformdirs>=4.0",
+    "python-dotenv>=1.0",
+    "rich>=13.0",
+    "safetensors>=0.4",
+    "tokenizers>=0.19",
 ]
-
-[project.scripts]
-appcategorizer = "appcategorizer.cli:main_sync"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0.0",
+    "build>=1.2",
+    "pytest>=8.0",
+    "twine>=5.0",
 ]
-gui = [
-    "ttkbootstrap>=1.10.0",
-]
-# Local on-device ML backend: embedding model + the metadata-source scraping
-# stack. Combine with [gui] for the full desktop app: '.[gui,localml]'.
-localml = [
-    "beautifulsoup4",
-    "playwright",
-    "rapidfuzz>=3.6.0",
-    "sentence-transformers",
-]
+
+[project.urls]
+Homepage = "https://www.noureddine.org/research/behave/"
+Repository = "https://github.com/behaveproject/AppCategorizer"
+Issues = "https://github.com/behaveproject/AppCategorizer/issues"
+
+[project.scripts]
+appcategorizer = "appcategorizer.cli:main"
+
+[project.gui-scripts]
+appcategorizer-gui = "appcategorizer.gui:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "appcategorizer._version.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["appcategorizer*"]
+
+[tool.setuptools.package-data]
+appcategorizer = ["py.typed", "data/minilm/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
