@@ -150,8 +150,11 @@ def test_a_single_app_is_shown_even_after_picking_another_row(root, tmp_path, mo
 
         run("GIMP, Slack")
         gimp = next(row for row, (result, _) in app.results.items() if result.name == "GIMP")
+        # A click selects the row, then Tk calls the handler through <<TreeviewSelect>>. Call it
+        # here: on macOS that event never reaches a list inside a withdrawn window
         app.tree.selection_set(gimp)
-        pump(root, lambda: app.shown is not None and app.shown.name == "GIMP")
+        app._on_select()
+        assert app.shown is not None and app.shown.name == "GIMP"
 
         run("Firefox")
         assert app.shown is not None and app.shown.name == "Firefox"
