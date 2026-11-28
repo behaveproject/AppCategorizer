@@ -20,13 +20,15 @@ src/appcategorizer/
   llm.py                       LLM providers (OpenAI-style and Anthropic requests)
   cache.py                     SQLite result cache
   cli.py, gui.py, launcher.py  terminal tool, desktop app, `python app.py` dispatcher
+  gui_theme.py                 the desktop app's colours, fonts and rounded shapes (images painted with numpy)
+  gui_settings.py              its Settings window: categories, sources, lookup options
   data/minilm/                 8-bit model weights, tokenizer, license
 tools/build_model.py           rebuilds data/minilm from Hugging Face
 tools/evaluate.py, tools/eval/ accuracy on labelled app lists (see "Checking accuracy")
 tests/                         offline tests (HTTP is mocked)
 ```
 
-The library modules never import `rich`, `dotenv` or `tkinter`, and never configure logging; only `cli.py` and `gui.py` do. `numpy`, `tokenizers` and `safetensors` load the first time local mode classifies something.
+The library modules never import `rich`, `dotenv` or `tkinter`, and never configure logging; only `cli.py` and the `gui*.py` modules do. `numpy`, `tokenizers` and `safetensors` load the first time local mode classifies something.
 
 ## Flow of a local lookup
 

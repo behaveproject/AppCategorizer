@@ -33,6 +33,9 @@ The architecture, and how to add a new source, are described in [doc.md](doc.md)
     <td><a href="screenshots/gui-main.png"><img src="screenshots/gui-main.png" alt="Five applications categorized: GIMP, Firefox, Slack, VS Code, and AccuWeather as Others" width="360"></a></td>
     <td><a href="screenshots/gui-details.png"><img src="screenshots/gui-details.png" alt="What each source found for LibreOffice, and how it voted" width="480"></a></td>
   </tr>
+  <tr>
+    <td colspan="2"><a href="screenshots/gui-settings.png"><img src="screenshots/gui-settings.png" alt="Settings: the categories and their descriptions, the sources to ask, and how long to remember results" width="600"></a></td>
+  </tr>
 </table>
 
 #### Command line, several applications:
@@ -105,7 +108,9 @@ To run the desktop application, run `appcategorizer-gui` (or `python -m appcateg
 Type an application name, or several separated by commas, or open a `.txt` or `.csv` list, choose how to classify, and press *Categorize*.
 Each result is added to the list, and *Save CSV…* writes to a file. *Details*, or a double-click on a result, shows what each source found and how it voted.
 
-For the LLM modes, the provider, the model and the API key can be set in the popup window that open when clicking *Change…*. The API key is used for the session only and is never saved: to keep one, put it in a `.env` file (see [LLM providers](#llm-providers)).
+*Settings* changes the categories (rename them, describe them, add or remove some, or import and export them as a JSON file, in the same format as `--categories`), the sources to ask, how long results are remembered, how long to wait for each source, and how many applications are looked up at the same time; it can also forget every remembered result. The choices are saved in `settings.json`, in your user configuration folder (see [LLM providers](#llm-providers) for where it is).
+
+For the LLM modes, the provider, the model and the API key can be set in the popup window that opens when clicking *Change…*. The API key is used for the session only and is never saved: to keep one, put it in a `.env` file (see [LLM providers](#llm-providers)).
 
 ### Command line version
 
@@ -352,9 +357,9 @@ On the command line, write the same to a JSON file and pass it with `--categorie
 
 ### Cache
 
-Results are remembered for 30 days in your user cache folder, so asking again is instant.
+Results are remembered for 30 days in your user cache folder, so asking again is instant. `cache_days` (or the desktop application's *Settings*) changes how long.
 A result for which some sources did not answer is remembered for a day only, and a lookup where no source could be reached is not remembered at all.
-`--no-cache` (or `Categorizer(cache=False)`, or unticking *Remember results* in the desktop application) turns that off, and `--clear-cache` (or `categorizer.clear_cache()`, or *Clear cache*) forgets every result.
+`--no-cache` (or `Categorizer(cache=False)`, or unticking *Remember results* in the desktop application) turns that off, and `--clear-cache` (or `categorizer.clear_cache()`, or *Forget remembered results* in the desktop application's *Settings*) forgets every result.
 A damaged cache file is ignored (with a warning), and clearing the cache deletes it.
 
 ## :straight_ruler: Reading the results

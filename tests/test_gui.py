@@ -9,6 +9,8 @@
 
 """The window: its helpers, and a few behaviours of the window itself when a display is available."""
 
+import gc
+import json
 import time
 
 import pytest
@@ -17,7 +19,9 @@ tk = pytest.importorskip("tkinter")
 
 from appcategorizer import gui  # noqa: E402
 from appcategorizer.llm import PROVIDERS  # noqa: E402
+from appcategorizer.categories import DEFAULT_CATEGORIES  # noqa: E402
 from appcategorizer.results import Result  # noqa: E402
+from appcategorizer.sources import SOURCES  # noqa: E402
 
 
 def test_split_names_accepts_commas_semicolons_and_lines():
@@ -90,6 +94,8 @@ def root():
     for job in root.tk.splitlist(root.tk.call("after", "info")):
         root.after_cancel(job)
     root.destroy()
+    del root
+    gc.collect()  # free the window's objects here: Tcl warns when another thread frees its interpreter
 
 
 def pump(root, done, timeout=5.0):
@@ -150,6 +156,8 @@ def test_a_single_app_is_shown_even_after_picking_another_row(root, tmp_path, mo
         run("Firefox")
         assert app.shown is not None and app.shown.name == "Firefox"
         assert app.category_label.cget("text") == "Media Creation"
+        assert app.confidence_label.cget("text") == "90%"
+        assert app.meta_label.cget("text").startswith("0 sources · Local mode · ")
         assert app.results[app._selected()][0].name == "Firefox"
     finally:
         stop(app.worker)
@@ -186,5 +194,141 @@ def test_window_errors_are_shown_in_the_window(root, tmp_path, monkeypatch, caps
         app.worker.call_soon(broken)
         pump(root, lambda: "bad row" in app.message.cget("text"))
         assert "ValueError" in capsys.readouterr().err
+    finally:
+        stop(app.worker)
+
+
+# -- the Settings window -------------------------------------------------------
+
+
+def test_saved_options_are_checked(tmp_path, monkeypatch):
+    monkeypatch.setattr(gui, "SETTINGS_PATH", tmp_path / "settings.json")
+
+    def loaded(**saved):
+        gui.SETTINGS_PATH.write_text(json.dumps(saved), encoding="utf-8")
+        return gui.load_settings()
+
+    defaults = loaded()
+    assert (defaults["categories"], defaults["sources"]) == (None, None)
+    assert (defaults["cache_days"], defaults["timeout"], defaults["concurrency"]) == (30, 10, 4)
+
+    assert loaded(categories=["Games", "Office"])["categories"] == {"Games": "Games", "Office": "Office"}
+    assert loaded(categories={"Others": "x", "A": "a", "B": "b"})["categories"] == {"A": "a", "B": "b"}
+    for bad in ({"A": "a"}, "Games", 3, dict(DEFAULT_CATEGORIES)):  # too few, not a list, the defaults
+        assert loaded(categories=bad)["categories"] is None, bad
+
+    assert loaded(sources=["steam", "nope", "flathub"])["sources"] == ["flathub", "steam"]
+    for everything_or_bad in ([], list(SOURCES), "steam", ["nope"]):
+        assert loaded(sources=everything_or_bad)["sources"] is None
+
+    settings = loaded(cache_days=7, timeout=2.5, concurrency=3.0)
+    assert (settings["cache_days"], settings["timeout"], settings["concurrency"]) == (7, 2.5, 3)
+    assert isinstance(settings["concurrency"], int)
+    for bad in (0, -1, 100000, True, "7", None):
+        settings = loaded(cache_days=bad, timeout=bad, concurrency=bad)
+        assert (settings["cache_days"], settings["timeout"], settings["concurrency"]) == (30, 10, 4), bad
+
+
+def test_every_category_gets_a_colour_of_its_own():
+    from appcategorizer.gui_theme import EXTRA_HUES, HUES, OTHERS_HUE, assign_hues
+
+    defaults = assign_hues(DEFAULT_CATEGORIES)
+    assert all(defaults[name] == HUES[name] for name in DEFAULT_CATEGORIES) and defaults["Others"] == OTHERS_HUE
+
+    renamed = [name for name in DEFAULT_CATEGORIES if name != "Productivity Tools"] + ["Office", "Games"]
+    hues = assign_hues(renamed)
+    assert hues["Office"] == HUES["Productivity Tools"]  # the colour its name left free
+    assert hues["Games"] == EXTRA_HUES[0]
+    assert len({hues[name] for name in renamed}) == len(renamed) and OTHERS_HUE not in [hues[n] for n in renamed]
+
+
+def open_settings(root, tmp_path, monkeypatch):
+    monkeypatch.setattr(gui, "SETTINGS_PATH", tmp_path / "settings.json")
+    app = gui.App(root)
+    app.open_settings()
+    return app, app.settings_window
+
+
+def test_settings_window_saves_categories_sources_and_numbers(root, tmp_path, monkeypatch):
+    app, window = open_settings(root, tmp_path, monkeypatch)
+    try:
+        window.add()
+        window.name_var.set("Games")
+        window.description.insert("1.0", "Video games and game launchers")
+        root.update()  # the text reports its change through an event
+        window.source_vars["github"].set(False)
+        window.number_vars["cache_days"].set("7")
+        window.save()
+
+        assert not window.window.winfo_exists()
+        settings = gui.load_settings()  # saved to the file too
+        assert settings["categories"]["Games"] == "Video games and game launchers"
+        assert len(settings["categories"]) == len(DEFAULT_CATEGORIES) + 1
+        assert "github" not in settings["sources"] and "steam" in settings["sources"]
+        assert settings["cache_days"] == 7 and app.cache_check.cget("text") == "Remember results for 7 days"
+
+        made = {}
+
+        class Recorder:
+            def __init__(self, mode, **options):
+                made.update(options, mode=mode)
+
+        monkeypatch.setattr(gui, "Categorizer", Recorder)
+        app._get_categorizer()
+        assert made["categories"]["Games"] == "Video games and game launchers"
+        assert made["sources"] == settings["sources"] and made["cache_days"] == 7 and made["timeout"] == 10
+    finally:
+        stop(app.worker)
+
+
+def test_settings_window_forgets_remembered_results(root, tmp_path, monkeypatch):
+    app, window = open_settings(root, tmp_path, monkeypatch)
+    try:
+        class FakeCache:  # never the user's own cache
+            def clear(self):
+                return 1
+
+            def close(self):
+                pass
+
+        monkeypatch.setattr(gui, "ResultCache", FakeCache)
+        window.clear_cache()
+        assert window.message.cget("text") == "Forgot 1 remembered result."
+    finally:
+        stop(app.worker)
+
+
+def test_settings_window_refuses_what_cannot_work(root, tmp_path, monkeypatch):
+    app, window = open_settings(root, tmp_path, monkeypatch)
+    try:
+        before = dict(app.settings)
+        for name, problem in (("Media Creation", "Two categories"), ("others", "Others is always there"),
+                              ("  ", "needs a name")):
+            window.add()
+            window.name_var.set(name)
+            window.save()
+            assert problem in window.message.cget("text")
+            window.remove()
+        window.reset()
+        for var in window.source_vars.values():
+            var.set(False)
+        window.save()
+        assert "at least one source" in window.message.cget("text")
+        window.source_vars["flathub"].set(True)
+        window.number_vars["concurrency"].set("100")
+        window.save()
+        assert "between 1 and 16" in window.message.cget("text")
+        assert window.window.winfo_exists() and app.settings == before
+    finally:
+        stop(app.worker)
+
+
+def test_reset_keeps_the_defaults_as_defaults(root, tmp_path, monkeypatch):
+    app, window = open_settings(root, tmp_path, monkeypatch)
+    try:
+        window.add()
+        window.reset()
+        window.save()
+        assert app.settings["categories"] is None and app.settings["sources"] is None
     finally:
         stop(app.worker)
