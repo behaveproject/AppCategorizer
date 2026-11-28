@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, Adel Noureddine.
+  Licensed under the GNU Lesser General Public License v3.0 only (LGPL-3.0-only).
+
+  MSIX manifest of the Microsoft Store package. tools/build_desktop.py copies it
+  next to the PyInstaller programs, with @VERSION@ replaced by the version
+  (x.y.z.0: the Store wants the last number to be 0).
+
+  Name, Publisher and PublisherDisplayName must be the values that Partner Center
+  shows in Product management > Product identity once the app's name is reserved.
+  Until then they are placeholders: the package builds, but the Store refuses it.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop rescap">
+
+  <Identity
+    Name="AppCategorizer"
+    Publisher="CN=AppCategorizer Placeholder Publisher"
+    Version="@VERSION@"
+    ProcessorArchitecture="x64"/>
+
+  <Properties>
+    <DisplayName>AppCategorizer</DisplayName>
+    <PublisherDisplayName>Adel Noureddine</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Find the type and category of applications from their names</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="AppCategorizer" Executable="appcategorizer-gui.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="AppCategorizer"
+        Description="Find the type and category of applications from their names"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/>
+      </uap:VisualElements>
+      <Extensions>
+        <!-- The same command names as from PyPI, in any terminal: Windows puts them on PATH -->
+        <uap3:Extension Category="windows.appExecutionAlias">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="appcategorizer-gui.exe"/>
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+
+    <!-- The terminal tool: only a command, not in the Start menu (an application has one alias at most) -->
+    <Application Id="Terminal" Executable="appcategorizer.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="AppCategorizer (terminal)"
+        Description="The appcategorizer command"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="none"/>
+      <Extensions>
+        <uap3:Extension Category="windows.appExecutionAlias">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="appcategorizer.exe"/>
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient"/>
+    <!-- a desktop (Win32) program: runs like any installed program, which the Store reviews -->
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+</Package>

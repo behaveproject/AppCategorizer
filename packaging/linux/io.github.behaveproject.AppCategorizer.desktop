@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AppCategorizer
+GenericName=Application Categorizer
+Comment=Find the type and category of applications from their names
+Exec=appcategorizer-gui
+Icon=io.github.behaveproject.AppCategorizer
+Terminal=false
+Categories=Utility;
+Keywords=application;app;category;categorize;classify;
+StartupWMClass=AppCategorizer

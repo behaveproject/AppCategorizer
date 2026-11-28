@@ -1,0 +1,8 @@
+#!/bin/sh
+# Entry point of the AppImage, like "python app.py": with no arguments it opens
+# the window, with arguments it runs the terminal tool (try: --help).
+HERE="$(dirname "$(readlink -f "$0")")"
+if [ "$#" -eq 0 ]; then
+    exec "$HERE/usr/lib/appcategorizer/appcategorizer-gui"
+fi
+exec "$HERE/usr/lib/appcategorizer/appcategorizer" "$@"

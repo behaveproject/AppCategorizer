@@ -11,6 +11,7 @@ import ast
 import importlib.util
 import re
 import runpy
+import struct
 import subprocess
 import sys
 import tomllib
@@ -124,3 +125,90 @@ def test_lazy_public_names():
     assert appcategorizer.Result is appcategorizer.results.Result
     with pytest.raises(AttributeError):
         appcategorizer.not_a_name  # noqa: B018
+
+
+# -- desktop installers (packaging/, tools/make_icons.py, tools/build_desktop.py) --------------------------------
+
+APP_ID = "io.github.behaveproject.AppCategorizer"
+
+
+def _tool(name: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _png_size(data: bytes) -> tuple[int, int]:
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    return struct.unpack(">2I", data[16:24])
+
+
+def test_icon_files_match_the_window_mark():
+    pytest.importorskip("tkinter")  # make_icons reads the mark from the window's theme
+    make_icons = _tool("make_icons")
+    icons = ROOT / "packaging" / "icons"
+    assert (icons / "appcategorizer.svg").read_text(encoding="utf-8") == make_icons.svg(), \
+        "the mark changed: run python tools/make_icons.py"
+
+    ico = (icons / "appcategorizer.ico").read_bytes()
+    reserved, kind, count = struct.unpack("<3H", ico[:6])
+    sizes = []
+    for i in range(count):
+        width, _height, _colors, _zero, _planes, _bits, length, offset = struct.unpack("<4B2H2I", ico[6 + 16 * i:22 + 16 * i])
+        assert _png_size(ico[offset:offset + length]) == (width or 256, width or 256)
+        sizes.append(width or 256)
+    assert (reserved, kind) == (0, 1) and sorted(sizes) == sorted(make_icons.ICO_SIZES)
+
+    icns = (icons / "appcategorizer.icns").read_bytes()
+    assert icns[:4] == b"icns" and struct.unpack(">I", icns[4:8])[0] == len(icns)
+    position, kinds = 8, {}
+    while position < len(icns):
+        kind, length = icns[position:position + 4], struct.unpack(">I", icns[position + 4:position + 8])[0]
+        kinds[kind] = _png_size(icns[position + 8:position + length])[0]
+        position += length
+    assert kinds == make_icons.ICNS_TYPES
+
+    for size in make_icons.PNG_SIZES:
+        assert _png_size((icons / f"appcategorizer-{size}.png").read_bytes()) == (size, size)
+    assert {path.name for path in make_icons.MSIX_ASSETS.iterdir()} == set(make_icons.msix_assets())
+
+
+def test_msix_manifest_matches_the_programs_and_logos():
+    windows = ROOT / "packaging" / "windows"
+    manifest = (windows / "AppxManifest.xml").read_text(encoding="utf-8")
+    assert 'Version="@VERSION@"' in manifest  # build_desktop.py puts the version there
+    spec = (ROOT / "packaging" / "appcategorizer.spec").read_text(encoding="utf-8")
+    programs = re.findall(r'Executable="([^"]+)\.exe"', manifest)
+    assert sorted(programs) == ["appcategorizer", "appcategorizer-gui"]
+    for program in programs:
+        assert f'"{program}"' in spec, program  # a program PyInstaller builds
+    assets = {path.name for path in (windows / "Assets").iterdir()}
+    for logo in set(re.findall(r"Assets\\(\w+)\.png", manifest)):
+        assert {f"{logo}.scale-100.png", f"{logo}.scale-200.png"} <= assets, logo
+
+    build_desktop = _tool("build_desktop")
+    assert build_desktop.msix_version("2.0.0") == "2.0.0.0"
+    assert build_desktop.msix_version("2.1.0b1") == "2.1.0.0"
+
+
+def test_packaging_files_agree():
+    linux = ROOT / "packaging" / "linux"
+    desktop = (linux / f"{APP_ID}.desktop").read_text(encoding="utf-8")
+    assert f"Icon={APP_ID}\n" in desktop and "Exec=appcategorizer-gui\n" in desktop
+    # the window's class, so that Linux desktops match the window to this entry
+    assert "StartupWMClass=AppCategorizer\n" in desktop
+    assert 'tk.Tk(className="AppCategorizer")' in (ROOT / "src" / "appcategorizer" / "gui.py").read_text(encoding="utf-8")
+    assert f"<id>{APP_ID}</id>" in (linux / f"{APP_ID}.metainfo.xml").read_text(encoding="utf-8")
+    assert f'APP_ID = "{APP_ID}"' in (ROOT / "packaging" / "appcategorizer.spec").read_text(encoding="utf-8")
+    assert _tool("build_desktop").APP_ID == APP_ID
+    assert _tool("build_desktop").source_version() == appcategorizer.__version__
+
+    nfpm = (linux / "nfpm.yaml").read_text(encoding="utf-8")
+    sources = re.findall(r"^  - src: (\S+)", nfpm, re.M)
+    assert "build/desktop/dist/AppCategorizer/" in sources  # where build_desktop.py has PyInstaller write
+    for source in sources:
+        if not source.startswith(("/", "build/")):
+            assert (ROOT / source).is_file(), source
+    for png in (ROOT / "packaging" / "icons").glob("appcategorizer-*.png"):  # every size goes in the icon theme
+        assert f"packaging/icons/{png.name}" in sources

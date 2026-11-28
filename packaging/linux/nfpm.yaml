@@ -1,0 +1,87 @@
+# Copyright (c) 2026, Adel Noureddine.
+# All rights reserved. This program and the accompanying materials
+# are made available under the terms of the
+# GNU Lesser General Public License v3.0 only (LGPL-3.0-only)
+# which accompanies this distribution, and is available at:
+# https://www.gnu.org/licenses/lgpl-3.0.en.html
+#
+# Author : Adel Noureddine
+
+# nfpm config of the .deb and .rpm packages. tools/build_desktop.py runs it from
+# the repository root after PyInstaller, with VERSION and ARCH (amd64, arm64) set:
+#
+#   nfpm package --config packaging/linux/nfpm.yaml --packager deb --target dist-desktop/
+#
+# The PyInstaller folder brings its own Python and libraries, so the packages need
+# little from the system, and one package works on every distribution whose C
+# library is at least as recent as the one it was built on (see desktop.yml).
+
+name: appcategorizer
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: utils
+priority: optional
+maintainer: Adel Noureddine
+vendor: Adel Noureddine
+homepage: https://github.com/behaveproject/AppCategorizer
+license: LGPL-3.0-only
+description: |-
+  Find the type and category of applications from their names.
+  AppCategorizer looks an application's name up in app stores and software
+  catalogues and decides its category with a small model that runs locally,
+  or with an LLM provider. It comes with a desktop window (appcategorizer-gui)
+  and a terminal tool (appcategorizer).
+
+# Tk draws through the system's X client library (Wayland desktops run it with XWayland)
+depends:
+  - libxcb1
+overrides:
+  rpm:
+    depends:
+      - libxcb.so.1()(64bit) # by library name: the package is libxcb on Fedora and RHEL, libxcb1 on openSUSE
+
+contents:
+  - src: build/desktop/dist/AppCategorizer/
+    dst: /opt/appcategorizer
+    type: tree
+  - src: /opt/appcategorizer/appcategorizer
+    dst: /usr/bin/appcategorizer
+    type: symlink
+  - src: /opt/appcategorizer/appcategorizer-gui
+    dst: /usr/bin/appcategorizer-gui
+    type: symlink
+
+  - src: packaging/linux/io.github.behaveproject.AppCategorizer.desktop
+    dst: /usr/share/applications/io.github.behaveproject.AppCategorizer.desktop
+  - src: packaging/linux/io.github.behaveproject.AppCategorizer.metainfo.xml
+    dst: /usr/share/metainfo/io.github.behaveproject.AppCategorizer.metainfo.xml
+
+  - src: packaging/icons/appcategorizer.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.behaveproject.AppCategorizer.svg
+  - src: packaging/icons/appcategorizer-16.png
+    dst: /usr/share/icons/hicolor/16x16/apps/io.github.behaveproject.AppCategorizer.png
+  - src: packaging/icons/appcategorizer-24.png
+    dst: /usr/share/icons/hicolor/24x24/apps/io.github.behaveproject.AppCategorizer.png
+  - src: packaging/icons/appcategorizer-32.png
+    dst: /usr/share/icons/hicolor/32x32/apps/io.github.behaveproject.AppCategorizer.png
+  - src: packaging/icons/appcategorizer-48.png
+    dst: /usr/share/icons/hicolor/48x48/apps/io.github.behaveproject.AppCategorizer.png
+  - src: packaging/icons/appcategorizer-64.png
+    dst: /usr/share/icons/hicolor/64x64/apps/io.github.behaveproject.AppCategorizer.png
+  - src: packaging/icons/appcategorizer-128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/io.github.behaveproject.AppCategorizer.png
+  - src: packaging/icons/appcategorizer-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/io.github.behaveproject.AppCategorizer.png
+  - src: packaging/icons/appcategorizer-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/io.github.behaveproject.AppCategorizer.png
+
+  - src: LICENSE
+    dst: /usr/share/doc/appcategorizer/copyright
+    file_info:
+      mode: 0644
+  - src: src/appcategorizer/data/minilm/LICENSE
+    dst: /usr/share/doc/appcategorizer/LICENSE-MiniLM
+    file_info:
+      mode: 0644

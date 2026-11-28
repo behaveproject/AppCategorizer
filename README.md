@@ -79,6 +79,28 @@ The Microsoft Store is asked once a second, as it refuses quicker searches for a
 
 ## :package: Installation
 
+### Desktop application
+
+Download the installer for your system from the [releases page](https://github.com/behaveproject/AppCategorizer/releases).
+
+| System | File | To install |
+|--------|------|------------|
+| Windows 10 and 11 | `AppCategorizer-<version>-windows-x64-setup.exe` | Run it. It installs for your user only, without administrator rights, unless you choose all users. An option adds the `appcategorizer` command to `PATH` |
+| Windows, without installing | `AppCategorizer-<version>-windows-x64.zip` | Unzip it anywhere and run `appcategorizer-gui.exe` |
+| macOS 14 or later, Apple silicon | `AppCategorizer-<version>-macos-arm64.dmg` | Open it and drag *AppCategorizer* onto *Applications* |
+| macOS 14 or later, Intel | `AppCategorizer-<version>-macos-x64.dmg` | Same |
+| Debian 10+, Ubuntu 20.04+ and derivatives | `appcategorizer_<version>-1_amd64.deb` | Open it, or `sudo apt install ./appcategorizer_<version>-1_amd64.deb` |
+| RHEL, AlmaLinux and Rocky 8+, Fedora, openSUSE | `appcategorizer-<version>-1.x86_64.rpm` | Open it, or `sudo dnf install ./appcategorizer-<version>-1.x86_64.rpm` |
+| Other Linux distributions | `AppCategorizer-<version>-x86_64.AppImage` | `chmod +x` it, then open it |
+
+The installers are not signed yet. On Windows, SmartScreen may warn about an unknown publisher: click *More info*, then *Run anyway*. On macOS, the first launch is blocked: open *System Settings*, *Privacy & Security*, and click *Open Anyway*.
+
+The `.deb` and `.rpm` packages install the application in `/opt/appcategorizer`, add it to the applications menu, and add the `appcategorizer` and `appcategorizer-gui` commands. The AppImage opens the window, or runs the command line version when given arguments, i.e., `./AppCategorizer-<version>-x86_64.AppImage GIMP`. On macOS, the command line version is `/Applications/AppCategorizer.app/Contents/MacOS/appcategorizer`.
+
+Uninstalling keeps your settings and remembered results, which are in your user folders.
+
+### With pip
+
 ```bash
 pip install appcategorizer
 ```
@@ -86,6 +108,13 @@ pip install appcategorizer
 This installs the library, the `appcategorizer` command, the `appcategorizer-gui` desktop application, and the model (about 23 MB, inside the package: nothing is downloaded later).
 
 The desktop application uses Tkinter, which comes with Python. Some Linux distributions ship it as a separate package (`python3-tk`), and so does Homebrew Python on macOS (`python-tk`).
+
+On RHEL 9 and its rebuilds (AlmaLinux, Rocky), the system Python is 3.9, which is too old. Install Python 3.12 alongside it:
+
+```bash
+sudo dnf install python3.12 python3.12-pip python3.12-tkinter
+python3.12 -m pip install --user appcategorizer
+```
 
 ### From the repository
 
@@ -401,6 +430,18 @@ python -m twine check dist/*
 
 Releases are published to PyPI by the [release workflow](.github/workflows/release.yml) when a GitHub release is created.
 
+To build the desktop application and the installers of the system you are on, in `dist-desktop/`:
+
+```bash
+python -m pip install . pyinstaller
+python tools/build_desktop.py
+```
+
+It uses [PyInstaller](https://pyinstaller.org), then [Inno Setup](https://jrsoftware.org/isinfo.php) on Windows, `hdiutil` on macOS, and [nfpm](https://nfpm.goreleaser.com) and [appimagetool](https://github.com/AppImage/appimagetool) on Linux. `--app-only` stops after PyInstaller. The [desktop workflow](.github/workflows/desktop.yml) builds them on each system, checks that they install and start, and attaches them to each GitHub release. The Linux packages are built on AlmaLinux 8, the oldest system they support.
+
+On Windows, it also makes the Microsoft Store package, `dist-store/AppCategorizer-<version>-windows-x64.msix`, with `makeappx` and `makepri` from the [Windows SDK](https://developer.microsoft.com/windows/downloads/windows-sdk/). It is not signed: the Store signs the packages it publishes, and Windows does not install an unsigned one, so it is not attached to GitHub releases. The desktop workflow keeps it as the `store-windows` artifact, after installing a test-signed copy and starting both commands.
+
+
 ## :sparkles: What changed in version 2
 
 Version 2 is a complete rewrite. It looks applications up with plain web requests instead of a headless web browser, and runs the model with its own code instead of PyTorch, so one `pip install` installs everything and nothing more has to be installed or downloaded later.
@@ -411,6 +452,7 @@ Version 2 is a complete rewrite. It looks applications up with plain web request
 - **New**: several applications at once, from the command line or a file (`-f`), written as text, JSON or CSV (`--format`).
 - **New**: your own categories (`--categories`).
 - **New**: results remembered for 30 days.
+- **New**: installers for Windows, macOS and Linux (`.deb`, `.rpm` and AppImage), with Python included, and an application icon.
 - **Removed**: the Ubuntu source, whose pages took about 20 seconds each, and the MyAbandonware source, which needed the headless browser.
 - **Removed**: Playwright and Chromium, PyTorch and sentence-transformers, and the `[localml]` and `[gui]` extras.
 - **Removed**: `--local-model`. The model is now part of the package.
@@ -435,5 +477,6 @@ Third-party work and dependencies:
 - numpy is licensed BSD-3-Clause, with a few bundled parts under other permissive licenses.
 - tokenizers and safetensors are licensed Apache 2.0.
 - Beautiful Soup, platformdirs and Rich are licensed MIT.
+- The desktop installers also include Python (PSF License 2.0) and the libraries built with it, such as Tcl/Tk, OpenSSL and SQLite, and the PyInstaller bootloader (GPL 2.0 or later, with an exception that allows it in any program). Their licenses are in the application's `_internal` folder.
 
 Author : Prof. Adel Noureddine

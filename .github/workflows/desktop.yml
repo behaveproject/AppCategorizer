@@ -1,0 +1,233 @@
+name: Desktop app
+
+# Builds the desktop app and its installers on each system with
+# tools/build_desktop.py, installs them and checks that both programs start.
+# When a GitHub release is published, the installers are attached to it. The
+# Microsoft Store package is kept apart, in the "store-windows" artifact, to
+# upload to Partner Center.
+# Also runs when the packaging changes, and by hand from the Actions tab.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches: [main, develop, v2]
+    paths: ["packaging/**", "tools/build_desktop.py", "tools/make_icons.py", ".github/workflows/desktop.yml"]
+  pull_request:
+    paths: ["packaging/**", "tools/build_desktop.py", "tools/make_icons.py", ".github/workflows/desktop.yml"]
+
+# Each job asks for what it needs; nothing else gets a token permission
+permissions: {}
+
+env:
+  PYINSTALLER: "pyinstaller==6.22.3"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install . "$env:PYINSTALLER"
+      - run: choco install innosetup --no-progress -y
+      - run: python tools/build_desktop.py
+      - name: The installer installs, both programs start, the uninstaller cleans up
+        run: |
+          $setup = (Get-ChildItem dist-desktop\*-setup.exe).FullName
+          Start-Process $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/TASKS=addtopath"
+          $dir = "$env:LOCALAPPDATA\Programs\AppCategorizer"
+          & "$dir\appcategorizer.exe" --version
+          if ($LASTEXITCODE) { throw "appcategorizer --version failed" }
+          if ([Environment]::GetEnvironmentVariable("Path", "User") -notlike "*$dir*") { throw "not added to PATH" }
+          $window = Start-Process "$dir\appcategorizer-gui.exe" -PassThru
+          Start-Sleep -Seconds 20
+          if ($window.HasExited) { throw "the window closed by itself (exit code $($window.ExitCode))" }
+          Stop-Process -Id $window.Id
+          Start-Sleep -Seconds 2
+          Start-Process "$dir\unins000.exe" -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES"
+          # the uninstaller finishes in a copy of itself, after the one started here has returned
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\appcategorizer.exe"); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path "$dir\appcategorizer.exe") { throw "not uninstalled" }
+          if ([Environment]::GetEnvironmentVariable("Path", "User") -like "*$dir*") { throw "still in PATH" }
+      - name: The MSIX package installs, and both commands start
+        run: |
+          # The Store signs the package it publishes. Here a copy is signed with a throwaway
+          # certificate, trusted on this machine only, so that Windows installs it.
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          $identity = ([xml](Get-Content packaging\windows\AppxManifest.xml)).Package.Identity
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $identity.Publisher -KeyUsage DigitalSignature `
+            -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pfx, $cer, $msix = "$env:RUNNER_TEMP\test.pfx", "$env:RUNNER_TEMP\test.cer", "$env:RUNNER_TEMP\test.msix"
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString "test" -Force -AsPlainText) | Out-Null
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Copy-Item (Get-ChildItem dist-store\*.msix).FullName $msix
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p test $msix
+          if ($LASTEXITCODE) { throw "signing failed" }
+          Add-AppxPackage $msix
+          $commands = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
+          & "$commands\appcategorizer.exe" --version
+          if ($LASTEXITCODE) { throw "appcategorizer --version failed" }
+          Start-Process "$commands\appcategorizer-gui.exe"
+          Start-Sleep -Seconds 20
+          $window = Get-Process appcategorizer-gui -ErrorAction SilentlyContinue
+          if (-not $window) { throw "the window closed by itself" }
+          $window | Stop-Process
+          Get-AppxPackage $identity.Name | Remove-AppxPackage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows
+          path: dist-desktop/
+      # For Partner Center, not for the release page: Windows installs only signed packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-windows
+          path: dist-store/
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel] # Apple silicon, Intel
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install . "$PYINSTALLER"
+      - run: python tools/build_desktop.py
+      - name: Both programs start, the disk image is sound
+        run: |
+          programs=build/desktop/dist/AppCategorizer.app/Contents/MacOS
+          "$programs/appcategorizer" --version
+          "$programs/appcategorizer-gui" &
+          window=$!
+          sleep 20
+          kill -0 "$window" || { echo "the window closed by itself"; exit 1; }
+          kill "$window"
+          hdiutil verify dist-desktop/*.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.runner }}
+          path: dist-desktop/
+
+  linux:
+    runs-on: ubuntu-latest
+    # Built on the oldest system it should run on: a program needs a C library
+    # (glibc) at least as new as the one it was built with. AlmaLinux 8 has
+    # glibc 2.28, so the packages run on RHEL 8, 9 and 10 and their rebuilds,
+    # Debian 10+, Ubuntu 20.04+, Fedora and openSUSE Leap 15.3+.
+    container: almalinux:8
+    permissions:
+      contents: read
+    env:
+      NFPM_URL: https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz
+      NFPM_SHA256: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+      RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+      RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+      APPIMAGE_EXTRACT_AND_RUN: "1" # no FUSE in containers
+      APPIMAGETOOL_RUNTIME_FILE: /usr/local/share/appimage-runtime
+    steps:
+      - name: Build tools
+        run: |
+          dnf install -y python3.12 python3.12-pip python3.12-tkinter binutils findutils git tar gzip curl
+          curl -fsSL -o /tmp/nfpm.tar.gz "$NFPM_URL"
+          echo "$NFPM_SHA256  /tmp/nfpm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
+          curl -fsSL -o /usr/local/bin/appimagetool "$APPIMAGETOOL_URL"
+          echo "$APPIMAGETOOL_SHA256  /usr/local/bin/appimagetool" | sha256sum -c -
+          chmod +x /usr/local/bin/appimagetool
+          curl -fsSL -o "$APPIMAGETOOL_RUNTIME_FILE" "$RUNTIME_URL"
+          echo "$RUNTIME_SHA256  $APPIMAGETOOL_RUNTIME_FILE" | sha256sum -c -
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3.12 -m venv /opt/venv && /opt/venv/bin/python -m pip install . "$PYINSTALLER"
+      - run: /opt/venv/bin/python tools/build_desktop.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux
+          path: dist-desktop/
+
+  linux-test:
+    needs: linux
+    name: linux-test (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "ubuntu:22.04", package: deb }
+          - { image: "ubuntu:24.04", package: deb }
+          - { image: "debian:12", package: deb }
+          - { image: "debian:13", package: deb }
+          - { image: "fedora:latest", package: rpm }
+          - { image: "almalinux:8", package: rpm }
+          - { image: "almalinux:9", package: rpm }
+          - { image: "opensuse/leap:15.6", package: zypper }
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-linux
+          path: dist-desktop
+      - name: Install the package, and a virtual screen for the window
+        run: |
+          case "${{ matrix.package }}" in
+            deb) apt-get update
+                 apt-get install -y ./dist-desktop/*.deb xvfb fonts-dejavu-core ;;
+            rpm) dnf install -y ./dist-desktop/*.rpm xorg-x11-server-Xvfb dejavu-sans-fonts ;;
+            zypper) zypper --non-interactive install --allow-unsigned-rpm ./dist-desktop/*.rpm \
+                      xorg-x11-server-Xvfb dejavu-fonts ;;
+          esac
+      - name: Both programs start
+        run: |
+          appcategorizer --version
+          Xvfb :99 &
+          sleep 3
+          status=0
+          DISPLAY=:99 timeout 20 appcategorizer-gui || status=$?
+          if [ "$status" -ne 124 ]; then echo "the window closed by itself (exit code $status)"; exit 1; fi
+      - name: The AppImage runs
+        if: matrix.package == 'deb'
+        run: |
+          chmod +x dist-desktop/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 dist-desktop/*.AppImage --version
+
+  release:
+    if: github.event_name == 'release'
+    needs: [windows, macos, linux-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to attach the files to the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          path: dist-desktop
+          merge-multiple: true
+      - name: Attach the installers to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cd dist-desktop
+          sha256sum * > SHA256SUMS
+          gh release upload "$TAG" * --repo "$GITHUB_REPOSITORY" --clobber

@@ -941,7 +941,9 @@ def main() -> int:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except (AttributeError, OSError):
             pass
-    root = tk.Tk()
+    # The window class lets Linux desktops match the window to the installed
+    # menu entry (StartupWMClass in packaging/linux), for its icon and dock place.
+    root = tk.Tk(className="AppCategorizer")
     App(root)
     root.mainloop()
     return 0

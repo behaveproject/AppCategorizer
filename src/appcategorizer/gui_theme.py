@@ -592,15 +592,31 @@ class Theme:
         return self._photo(sketch.paint(body, MUTED))
 
     def _mark(self, size: int, on: str | None = None) -> tk.PhotoImage:
-        """The app's mark: a short list whose rows carry category dots, like the results list."""
-        sketch = Sketch(size, size, on)
-        shape = sketch.box(0, 0, size, size, size * 0.28)
-        sketch.paint(shape, ACCENT)
-        sketch.paint(shape * np.clip((sketch.x + sketch.y) / (2 * size), 0, 1), "#9B5CF6")  # to violet, lower right
-        for y, dot, end in ((0.31, "#A9C8FF", 0.75), (0.5, "#FFB8DA", 0.62), (0.69, "#A6EBBB", 0.69)):
-            sketch.paint(sketch.dot(size * 0.31, size * y, size * 0.08), dot)
-            sketch.paint(sketch.stroke([(size * 0.46, size * y), (size * end, size * y)], size * 0.075), SURFACE)
-        return self._photo(sketch)
+        return self._photo(paint_mark(Sketch(size, size, on), 0, 0, size))
+
+
+# The app's mark: a short list whose rows carry category dots, like the results
+# list. Lengths are fractions of its side. The window paints it with paint_mark;
+# tools/make_icons.py turns the same numbers into the icon files of the installers.
+MARK_RADIUS = 0.28
+MARK_COLORS = (ACCENT, "#9B5CF6")  # indigo at the top left, fading to violet at the lower right
+MARK_ROWS = ((0.31, "#A9C8FF", 0.75), (0.5, "#FFB8DA", 0.62), (0.69, "#A6EBBB", 0.69))  # (y, dot colour, line end)
+MARK_DOT = (0.31, 0.08)  # x and radius of the dots
+MARK_LINE = (0.46, 0.075)  # where the white lines start, and their width
+MARK_LINE_COLOR = SURFACE
+
+
+def paint_mark(sketch: Sketch, left: float, top: float, side: float) -> Sketch:
+    """Paint the app's mark into the square at ``left``, ``top`` whose sides are ``side`` long."""
+    shape = sketch.box(left, top, left + side, top + side, side * MARK_RADIUS)
+    sketch.paint(shape, MARK_COLORS[0])
+    sketch.paint(shape * np.clip((sketch.x - left + sketch.y - top) / (2 * side), 0, 1), MARK_COLORS[1])
+    for y, dot, end in MARK_ROWS:
+        y = top + side * y
+        sketch.paint(sketch.dot(left + side * MARK_DOT[0], y, side * MARK_DOT[1]), dot)
+        line = [(left + side * MARK_LINE[0], y), (left + side * end, y)]
+        sketch.paint(sketch.stroke(line, side * MARK_LINE[1]), MARK_LINE_COLOR)
+    return sketch
 
 
 def match_title_bar(window: tk.Misc) -> None:

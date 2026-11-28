@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>AppCategorizer</title>
+  <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#9B5CF6" stop-opacity="0"/>
+    <stop offset="1" stop-color="#9B5CF6"/>
+  </linearGradient>
+  <rect width="512" height="512" rx="143.36" fill="#4F46E5"/>
+  <rect width="512" height="512" rx="143.36" fill="url(#violet)"/>
+  <circle cx="158.72" cy="158.72" r="40.96" fill="#A9C8FF"/>
+  <line x1="235.52" y1="158.72" x2="384" y2="158.72" stroke="#FFFFFF" stroke-width="38.4" stroke-linecap="round"/>
+  <circle cx="158.72" cy="256" r="40.96" fill="#FFB8DA"/>
+  <line x1="235.52" y1="256" x2="317.44" y2="256" stroke="#FFFFFF" stroke-width="38.4" stroke-linecap="round"/>
+  <circle cx="158.72" cy="353.28" r="40.96" fill="#A6EBBB"/>
+  <line x1="235.52" y1="353.28" x2="353.28" y2="353.28" stroke="#FFFFFF" stroke-width="38.4" stroke-linecap="round"/>
+</svg>

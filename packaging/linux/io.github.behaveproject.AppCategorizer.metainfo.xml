@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (c) 2026, Adel Noureddine -->
+<!-- What software centres (GNOME Software, KDE Discover) show about the app -->
+<component type="desktop-application">
+  <id>io.github.behaveproject.AppCategorizer</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LGPL-3.0-only</project_license>
+  <name>AppCategorizer</name>
+  <summary>Find the type and category of applications from their names</summary>
+  <developer id="io.github.behaveproject">
+    <name>Adel Noureddine</name>
+  </developer>
+  <description>
+    <p>
+      AppCategorizer identifies the type and category of an application from its name alone,
+      such as a web browser, a game or a development tool.
+    </p>
+    <p>
+      It looks the name up in app stores and software catalogues, and classifies what it finds
+      with a small model that runs on your computer, or with an LLM provider if you choose one.
+      Type one name or many, or open a list, and save the results as CSV.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.behaveproject.AppCategorizer.desktop</launchable>
+  <provides>
+    <binary>appcategorizer</binary>
+    <binary>appcategorizer-gui</binary>
+  </provides>
+  <url type="homepage">https://www.noureddine.org/research/behave/</url>
+  <url type="bugtracker">https://github.com/behaveproject/AppCategorizer/issues</url>
+  <url type="vcs-browser">https://github.com/behaveproject/AppCategorizer</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/behaveproject/AppCategorizer/develop/screenshots/gui-main.png</image>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/behaveproject/AppCategorizer/develop/screenshots/gui-details.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>
